@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Привязки и группы Zigbee · Снимок для Home Assistant</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--text:#142f3e;--accent:#007167;--line:#ccdbdf;--dim:#4a6470;--blue:#173b53}
+body{margin:0;background:#f2f6f7;color:var(--text);font:16px/1.53 system-ui,sans-serif}
+main{width:min(1020px,94%);margin:32px auto 60px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px;font-weight:650;color:var(--dim)}
+header b{color:var(--accent);letter-spacing:.1em}header span{margin-left:auto}
+h1{font-size:clamp(28px,4.4vw,43px);line-height:1.15;letter-spacing:-.043em;margin:19px 0 8px}
+h2{font-size:21px;letter-spacing:-.02em;margin:0 0 12px}
+h2 b{font-size:14px;color:var(--accent);margin-right:12px;vertical-align:2px}
+p{margin:7px 0 15px;color:var(--dim)}
+section{background:white;border:1px solid var(--line);border-radius:16px;padding:22px 26px;margin-top:18px;box-shadow:0 3px 4px #20374004}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.row>*{max-width:100%}.apart{justify-content:space-between}
+input,textarea,button,select,.btn{font:inherit;border:1px solid #b7cbd0;border-radius:8px;padding:9px 13px;color:inherit;background:white}
+button,.btn{cursor:pointer;font-size:14px;font-weight:650;display:inline-flex;align-items:center;justify-content:center;min-height:42px}
+button:hover,.btn:hover{background:#edf5f5}button.main{background:var(--accent);color:white;border-color:var(--accent)}button.main:hover{background:#005e55}
+button:disabled,button:disabled:hover{opacity:.52;cursor:default}
+textarea{width:100%;min-height:110px;resize:vertical;display:block;margin:12px 0;line-height:1.42;background:#f9fbfc}
+textarea,code,.mono{font:14px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+code{color:#075c5a;background:#edf6f5;padding:2px 4px;border-radius:4px}
+small,.small{font-size:14px;color:var(--dim)}
+label{font-weight:600;font-size:15px}#base{width:185px}input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);cursor:pointer;vertical-align:middle}
+summary{font-weight:600;cursor:pointer}
+details{margin-top:13px}li{margin:6px 0}
+#errors,.warn{font-size:14px;color:#884415;background:#fff2df;border-left:3px solid #cd762b;padding:10px 13px;margin:12px 0}
+#errors:empty,.warn:empty{display:none}
+#table{overflow:auto;max-height:440px;margin:14px 0 8px}
+table{width:100%;text-align:left;border-spacing:0;font-size:14px}
+th,td{padding:10px;border-bottom:1px solid #dfe9eb;vertical-align:middle}
+th{font-size:13px;position:sticky;top:0;background:#edf5f5;white-space:nowrap;z-index:1}
+td small{font-size:12px;display:block;white-space:nowrap}td b{overflow-wrap:anywhere}
+#results tr:has(:checked){background:#f1faf6}#results tr:hover{background:#f2f7fa}
+#yaml{min-height:210px;color:#ddf4f3;background:#102e41;border-color:#102e41;white-space:pre}
+#count,#notice{color:var(--accent);font-weight:650}
+#mode{font-size:15px}
+footer{padding:16px 3px}
+@media(max-width:640px){section{padding:16px 14px}main{margin-top:18px}header span{margin:0}td,th{padding:8px 6px}input,select{min-width:0}.row button{flex-grow:1}}
+</style>
+<main>
+<header><b>ZIGBEE2MQTT</b> / HOME ASSISTANT <span>Работает локально · Без доступа к брокеру</span></header>
+<h1>Привязки и группы Zigbee</h1>
+<p>Сохрани рабочие связи одной сети. Выбери, что восстановить через Home Assistant.</p>
+<section>
+<h2><b>01</b>Снимок сети</h2>
+<div class="row"><label for="base">Базовый топик</label><input id="base" class="mono" value="zigbee2mqtt" maxlength="160" spellcheck="false"><span class="small">Укажи свою сеть, например <code>zigbee2mqtt.2</code></span></div>
+<p class="small">Скопируй оба сообщения из одного экземпляра Z2M после проверки привязок. Можно загрузить готовый снимок из этой утилиты.</p>
+<div class="row apart"><label for="raw">Устройства · <code id="source"></code></label><button id="open">Файл устройств или снимок</button><input id="file" type="file" hidden accept=".json,.txt,application/json"></div>
+<textarea id="raw" aria-label="Содержимое bridge/devices" spellcheck="false" placeholder="Вставь весь массив устройств от [ до ] или сохранённый снимок"></textarea>
+<div class="row apart"><label for="groupsRaw">Группы · <code id="sourceGroups"></code></label><button id="openGroups">Файл групп</button><input id="fileGroups" type="file" hidden accept=".json,.txt,application/json"></div>
+<textarea id="groupsRaw" spellcheck="false" placeholder="Вставь массив групп. Для прямых привязок и готового снимка оставь поле пустым."></textarea>
+<div class="row"><button id="parse" class="main">Разобрать JSON</button><button id="clear">Очистить</button><small id="stats" role="status"></small></div>
+<div id="errors" role="alert"></div>
+<details><summary>Как получить JSON через Home Assistant</summary>
+<ol class="small"><li>В настройках HA открой «Устройства и службы» → MQTT → «Настроить» → «Прослушать топик».</li>
+<li>По очереди введи каждый топик из подписей над полями и начни прослушивание. Брокер обычно сразу выдаёт последнее сохранённое сообщение.</li>
+<li>Скопируй только JSON без заголовка и времени, останови прослушивание. Для большого ответа удобнее MQTT Explorer. Локальный файл можно открыть здесь повторно.</li></ol></details>
+</section>
+<section id="links" hidden>
+<h2><b>02</b>Выбор связей</h2>
+<p class="small">«Участник» добавит указанный EP в группу. Строка с кластером привяжет источник к устройству или группе. Для обратной связи нужна встречная строка. Для <code>follow_bound</code> у клавиши должна остаться одна прямая цель <code>genOnOff</code>.</p>
+<div class="row apart"><input id="filter" type="search" placeholder="Имя, IEEE, ID или кластер" aria-label="Поиск привязок"><div class="row"><button id="all">Выбрать видимые</button><button id="none">Снять все</button><span id="count"></span></div></div>
+<div id="table"><table><thead><tr><th>Вкл.</th><th>Источник</th><th>EP</th><th>Назначение</th><th>EP</th><th>Связь / кластер</th></tr></thead><tbody id="results"></tbody></table></div>
+<div id="warnings" class="warn"></div>
+<div class="row apart"><small id="skips"></small><button id="snapshot">Скачать снимок JSON</button></div>
+<p class="small">Снимок сохраняет все распознанные связи и пользовательские группы, в том числе скрытые фильтром. Галочки влияют только на YAML. Данные берутся из кеша Z2M. Настройки устройств, сцены, привязки к координатору и интервалы отчётности в снимок не входят.</p>
+<details id="definitions" hidden><summary>Группы в снимке и восстановление удалённой группы</summary>
+<p class="small">Проверь ID и имена в Z2M до запуска. Сценарий предполагает, что сами группы существуют. Если группа удалена и её ID и имя свободны, опубликуй только соответствующую строку через MQTT в <code id="createTopic"></code> без retain, дождись успешного ответа и проверь группу. Затем запускай восстановление участников и привязок.</p>
+<textarea id="groupList" readonly spellcheck="false" aria-label="По одному сообщению для каждой группы"></textarea></details>
+<p class="small" id="stamp"></p>
+</section>
+<section id="output" hidden>
+<h2><b>03</b>Восстановление</h2>
+<div class="row"><label for="mode">Режим</label><select id="mode"><option value="script">Сценарий по кнопке</option><option value="automation">Автоматизация после успешного интервью</option></select></div>
+<p class="small" id="explain"></p>
+<div id="error2" class="warn" role="alert"></div>
+<div class="row"><button class="main" id="copy">Копировать YAML</button><button id="save">Скачать YAML</button><small role="status" id="notice"></small></div>
+<textarea id="yaml" readonly aria-label="YAML для одного сценария или автоматизации" placeholder="Выбери одно или несколько направлений выше." spellcheck="false"></textarea>
+<p class="small" id="install"></p>
+<details open><summary>Что проверять после запуска</summary>
+<p class="small">Ответы для привязок приходят в <code id="reply"></code>, для участников в <code id="replyGroup"></code>. Сверь <code>transaction</code> и <code>status: ok</code>. Для привязок также проверь кластер в <code>data.clusters</code> и пустой <code>data.failed</code>. Сценарий отправляет запросы без ожидания ответа. Спящие кнопки разбуди перед запуском. Проверь обе стороны физически.</p>
+<p class="small">После сброса проверь режимы клавиш, индикаторы и отчётность. Если что-то сбилось, восстанови отдельно. Проверь адреса и EP после замены железа или смены прошивки. Для нового ZTU с кастомной прошивкой выход реле находится на EP2. При изменении схемы заново создай YAML.</p></details>
+</section>
+<footer class="small">Эта страница не отправляет MQTT. Только запуск готового сценария или автоматизации в HA отправит запросы. Существующие связи не удаляются. Для каждой сети используй отдельный снимок.</footer>
+</main>
+<script>
+(()=>{
+'use strict';
+const by=id=>document.getElementById(id);
+const base=()=>by('base').value.trim().replace(/\/+$/,'');
+const validBase=v=>v && !/[#+{}\x00-\x1f\x7f]/.test(v) && v.length<=160;
+const ep=x=>/^[1-9][0-9]{0,2}$/.test(String(x)) && Number(x)<=240;
+const addr=x=>typeof x==='string' && /^0x[0-9a-f]{16}$/i.test(x) ? x.toLowerCase() : '';
+let groups=null;
+const targets=r=>r.kind==='direct'?[r.a,r.b]:[r.a];
+let rows=[], origin='', captured='', skipCount=0, selected=new Set();
+function status(){
+ by('source').textContent=base()+'/bridge/devices';
+ by('sourceGroups').textContent=base()+'/bridge/groups';
+ by('createTopic').textContent=base()+'/bridge/request/group/add';
+ by('replyGroup').textContent=base()+'/bridge/response/group/members/add';
+ by('reply').textContent=base()+'/bridge/response/device/bind';
+}
+function reset(){
+ groups=null;by('groupList').value='';by('definitions').hidden=true;
+ rows=[];selected.clear();origin='';captured='';skipCount=0;
+ for(const id of ['links','output'])by(id).hidden=true;
+ for(const id of ['stats','errors','notice','error2'])by(id).textContent='';
+ by('filter').value='';by('results').replaceChildren();by('yaml').value='';by('mode').value='script';status();
+}
+function parse(){
+ reset();
+ try{
+  const input=JSON.parse(by('raw').value.trim().replace(/^\uFEFF/,''));
+  const saved=input?.format==='zigbee-binds-v2';
+  const list=saved?input.devices:input;
+  if(!Array.isArray(list)||(!list.length&&!saved))throw Error('Нужен массив из bridge/devices или сохранённый снимок.');
+  const rawG=by('groupsRaw').value.trim();
+  if(saved&&rawG)throw Error('В снимке уже есть раздел групп. Очисти второе поле, чтобы не смешать сети.');
+  const gl=saved?input.groups:(rawG?JSON.parse(rawG):null);
+  if(gl!==null&&!Array.isArray(gl))throw Error('Для групп нужен массив из bridge/groups.');
+  const devices=new Map(), names=new Set(), groupMap=new Map(), seen=new Set(), links=[];
+  const name=d=>typeof d.friendly_name==='string' ? d.friendly_name : d.ieee_address;
+  const eligible=(d,p)=>d && ['Router','EndDevice'].includes(d.type)&&ep(p)&&d.endpoints[p];
+  for(const d of list){
+   const a=addr(d?.ieee_address);
+   if(!a||devices.has(a)||!d.endpoints||typeof d.endpoints!=='object')throw Error('Проверь bridge/devices. Не хватает адресов или описаний EP, либо есть дубли IEEE.');
+   devices.set(a,d);names.add(name(d));
+  }
+  let unknown=0;
+  function enqueue(r){
+   const key=JSON.stringify([r.kind,r.a,r.p,r.b,r.q,r.cl]);
+   if(seen.has(key)){skipCount++;return false}
+   seen.add(key);links.push(r);return true;
+  }
+  const groupRow=(kind,a,p,d,g,cl)=>({kind,a,p:+p,g:g.id,b:'Группа '+g.id,q:'—',cl,src:name(d),dst:g.friendly_name,srcType:d.type});
+  for(const g of gl||[]){
+   if(!Number.isInteger(g?.id)||g.id<1||g.id>65527||typeof g.friendly_name!=='string'||!g.friendly_name.trim()||!Array.isArray(g.members))throw Error('Проверь bridge/groups. Нужны id, friendly_name и members для каждой группы.');
+   if(g.id===901||g.friendly_name==='default_bind_group'){skipCount++;continue}
+   if(groupMap.has(g.id))throw Error('В списке дважды встречается ID группы '+g.id+'. Проверь, что выбрана одна сеть.');
+   if(names.has(String(g.id))||gl.some(z=>z?.friendly_name===String(g.id)&&z.id!==g.id))throw Error('ID группы '+g.id+' совпадает с именем устройства или другой группы. Устрани неоднозначность в Z2M перед экспортом.');
+   const item={id:g.id,friendly_name:g.friendly_name,members:[]};groupMap.set(g.id,item);
+   for(const m of g.members){
+    const a=addr(m?.ieee_address),d=devices.get(a),p=m?.endpoint;
+    if(!eligible(d,p)){if(d?.type!=='Coordinator')unknown++;skipCount++;continue}
+    if(enqueue(groupRow('member',a,p,d,g,'Участник')))item.members.push({ieee_address:a,endpoint:+p});
+   }
+  }
+  for(const [a,d] of devices)for(const [p,endpoint] of Object.entries(d.endpoints)){
+   if(!Array.isArray(endpoint?.bindings))continue;
+   for(const binding of endpoint.bindings){
+    const t=binding?.target,b=addr(t?.ieee_address),other=devices.get(b),cl=binding?.cluster;
+    if(!eligible(d,p)||typeof cl!=='string'||!/^[a-zA-Z][a-zA-Z0-9_]{0,99}$/.test(cl)){skipCount++;continue}
+    if(t?.type==='group'){
+     const group=groupMap.get(t.id);
+     if(!group){if(t.id!==901)unknown++;skipCount++;continue}
+     enqueue(groupRow('group',a,p,d,group,cl));continue;
+    }
+    if(t?.type!=='endpoint'||a===b||!eligible(other,t.endpoint)){skipCount++;continue}
+    enqueue({kind:'direct',a,p:+p,b,q:+t.endpoint,cl,src:name(d),dst:name(other),srcType:d.type,dstType:other.type});
+   }
+  }
+  const original=saved?input:list[0]?._snapshot;
+  if(original && typeof original.base==='string' && validBase(original.base))by('base').value=original.base;
+  if(!validBase(base()))throw Error('Укажи базовый MQTT-топик своей сети.');
+  rows=links;origin=base();groups=gl===null?null:[...groupMap.values()];
+  captured=(typeof original?.exported_at==='string'&&Number.isFinite(Date.parse(original.exported_at))?new Date(original.exported_at):new Date()).toISOString();
+  const num=kind=>rows.filter(r=>r.kind===kind).length;
+  by('stats').textContent='Прямые связи — '+num('direct')+' · Группы — '+(groups?.length??'без импорта')+' · Участники — '+num('member')+' · Бинды на группы — '+num('group');
+  if(groups===null)by('errors').textContent='Доступны только прямые связи. Для нового снимка с группами нужны оба массива.';
+  else if(unknown)by('errors').textContent='Не найдено групп или участников для '+unknown+' записей. Снимок будет неполным. Сверь сеть и EP.';
+  if(!rows.length&&!groups?.length){by('errors').textContent+=' Нет распознанных связей или пользовательских групп. Проверь сеть и снимок до сброса.';return}
+  by('definitions').hidden=!groups?.length;
+  by('groupList').value=(groups||[]).map(g=>JSON.stringify({id:g.id,friendly_name:g.friendly_name})).join('\n');
+  by('stamp').textContent='Сеть '+origin+' · '+new Date(captured).toLocaleString('ru-RU');
+  by('skips').textContent='Пропущено записей — '+skipCount+' (служебные, дубли или неизвестные цели).';
+  by('links').hidden=false;by('output').hidden=!rows.length;render();
+ }catch(e){by('errors').textContent=e instanceof SyntaxError?'JSON не прочитан. Копируй каждое сообщение целиком без заголовка и времени.':e.message}
+}
+function visible(r){
+ const f=by('filter').value.trim().toLowerCase();return [r.src,r.dst,r.a,r.b,r.cl].some(v=>v.toLowerCase().includes(f));
+}
+function render(){
+ const body=by('results');body.replaceChildren();
+ rows.forEach((r,i)=>{
+  if(!visible(r))return;
+  const tr=body.insertRow(),c=document.createElement('input');c.type='checkbox';c.checked=selected.has(i);
+  c.setAttribute('aria-label',r.src+' EP'+r.p+' → '+r.dst+' EP'+r.q+' '+r.cl);
+  c.onchange=()=>{if(c.checked)selected.add(i);else selected.delete(i);generate()};tr.insertCell().append(c);
+  function side(label,id,endpoint){
+   const td=tr.insertCell(),b=document.createElement('b'),small=document.createElement('small');b.textContent=label;
+   small.textContent=id;small.className='mono';td.append(b,small);tr.insertCell().textContent=endpoint;
+  }
+  side(r.src,r.a,r.p);side(r.dst,r.b,r.q);tr.insertCell().textContent=r.cl;
+ });
+ generate();
+}
+function snapshot(){
+ const map=new Map();
+ function dev(a,n,t,p){
+  if(!map.has(a))map.set(a,{ieee_address:a,friendly_name:n,type:t,endpoints:{}});
+  const endpoints=map.get(a).endpoints;return (endpoints[p]??={bindings:[]});
+ }
+ for(const r of rows){
+  const here=dev(r.a,r.src,r.srcType,r.p);
+  if(r.kind==='member')continue;
+  const target=r.kind==='group'?{type:'group',id:r.g}:{type:'endpoint',ieee_address:r.b,endpoint:r.q};
+  here.bindings.push({cluster:r.cl,target});
+  if(r.kind==='direct')dev(r.b,r.dst,r.dstType,r.q);
+ }
+ return JSON.stringify({format:'zigbee-binds-v2',base:origin,exported_at:captured,devices:[...map.values()],groups},null,2);
+}
+function makeYAML(links,topic,auto){
+ const lines=[
+  'alias: "Zigbee · Восстановление привязок и групп"',
+  'description: "Выбранных связей — '+links.length+'. Проверяй ответы в bridge/response/#."',
+  auto?'mode: queued':'mode: single'
+ ];
+ if(auto){
+  const ids=[...new Set(links.flatMap(targets))];
+  lines.push('max: 10','triggers:',
+   '  - trigger: mqtt',
+   '    topic: '+JSON.stringify(topic+'/bridge/event'),
+   '    payload: "restore"',
+   '    value_template: >-',
+   '      {% set e = value_json if value_json is defined and value_json is mapping else {} %}',
+   '      {% set d = e.get("data") if e.get("data") is mapping else {} %}',
+   '      {{ "restore" if e.get("type") == "device_interview" and d.get("status") == "successful"',
+   '         and (d.get("ieee_address", "") | lower) in '+JSON.stringify(ids)+' else "skip" }}',
+   'actions:',
+   '  - variables:',
+   '      joined: >-',
+   '        {{ "ieee-" ~ (trigger.payload_json.data.ieee_address | lower)',
+   '           if trigger is defined and (trigger.platform | default("")) == "mqtt" else "manual" }}',
+   '  - delay: "00:00:10"');
+ }else lines.push('sequence:');
+ links.forEach((r,i)=>{
+  const route=r.kind==='member'?'group/members/add':'device/bind';
+  const message=r.kind==='member'?{device:r.a,endpoint:r.p,group:String(r.g)}:
+   {from:r.a,from_endpoint:r.p,to:r.kind==='group'?r.g:r.b,clusters:[r.cl]};
+  if(r.kind==='direct')message.to_endpoint=r.q;
+  message.transaction='restore-'+r.a.slice(-6)+'-'+(i+1);
+  const pad=auto?'      ':'  ';
+  if(auto)lines.push('  - if:','      - condition: template','        value_template: >-',
+   '          {{ joined in '+JSON.stringify(['manual',...targets(r).map(x=>'ieee-'+x)])+' }}','    then:');
+  lines.push(pad+'- action: mqtt.publish',pad+'  data:',pad+'    topic: '+JSON.stringify(topic+'/bridge/request/'+route),
+   pad+'    qos: 0',pad+'    retain: false',pad+'    payload: >-',pad+'      '+JSON.stringify(message));
+  if(i<links.length-1)lines.push(pad+'- delay: "00:00:02"');
+ });
+ return lines.join('\n')+'\n';
+}
+function generate(){
+ status();by('notice').textContent='';
+ const auto=by('mode').value==='automation',list=rows.filter((r,i)=>selected.has(i));
+ by('count').textContent='Выбрано — '+list.length+' из '+rows.length;
+ by('explain').textContent=auto?
+ 'Срабатывает через 10 секунд после успешного интервью выбранного устройства. Отправит только связанные с ним строки. При ручном запуске действий отправит весь выбор. Обычный возврат в сеть может пройти без интервью.':
+ 'Запускается вручную. Сначала добавит выбранных участников, затем отправит привязки. Между запросами 2 секунды. Повторно отправит и те записи, которые Z2M уже показывает в кеше.';
+ by('install').textContent='В HA открой «Настройки» → «Автоматизации и сцены» → «'+(auto?'Автоматизации':'Сценарии')+'». Создай '+(auto?'пустую автоматизацию':'новый сценарий')+', открой редактор YAML и замени содержимое целиком. Требуется интеграция MQTT на том же брокере.';
+ const warnings=[];
+ if(list.some(x=>x.g))warnings.push('Сверь ID групп в этой сети. Отправка запроса на привязку к группе не добавляет в неё участников.');
+ if(list.some(x=>x.srcType==='EndDevice'))warnings.push('Среди источников есть конечные устройства. Если они спят, запрос может не дойти.');
+ if(list.some(r=>r.cl==='genOnOff'&&rows.some(z=>z.a===r.a&&z.p===r.p&&z.cl===r.cl&&(z.b!==r.b||z.q!==r.q))))warnings.push('В снимке есть несколько целей genOnOff у одного выхода. Проверь старые привязки и EP. Снятие галочки сохраняет имеющуюся связь на оборудовании.');
+ if(list.some(r=>!visible(r)))warnings.push('В выборке остались строки, скрытые поиском.');
+ if(origin&&base()!==origin)warnings.push('Базовый топик отличается от исходного. Перед запуском проверь сеть.');
+ by('warnings').textContent=warnings.join(' ');
+ const ok=validBase(base());by('error2').textContent=ok?'':'Укажи базовый MQTT-топик без масок, фигурных скобок и служебных символов.';
+ by('yaml').value=ok&&list.length?makeYAML(list,base(),auto):'';
+ by('copy').disabled=by('save').disabled=!by('yaml').value;
+}
+function download(s,file,mime){
+ const a=document.createElement('a'),url=URL.createObjectURL(new Blob([s],{type:mime}));a.href=url;a.download=file;
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+by('raw').oninput=by('groupsRaw').oninput=reset;by('base').oninput=generate;by('parse').onclick=parse;
+by('clear').onclick=()=>{by('raw').value=by('groupsRaw').value='';reset()};
+for(const [button,file,field] of [['open','file','raw'],['openGroups','fileGroups','groupsRaw']]){
+ by(button).onclick=()=>by(file).click();
+ by(file).onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+   const value=await f.text();reset();
+   if(field==='raw'&&value.trim().startsWith('{'))by('groupsRaw').value='';
+   by(field).value=value;if(by('raw').value.trim())parse();
+  }catch{reset();by('errors').textContent='Не удалось прочитать файл.'}
+  e.target.value='';
+ };
+}
+by('filter').oninput=render;by('mode').onchange=generate;
+by('all').onclick=()=>{rows.forEach((r,i)=>{if(visible(r))selected.add(i)});render()};
+by('none').onclick=()=>{selected.clear();render()};
+by('snapshot').onclick=()=>download(snapshot(),'zigbee-binds-'+origin.replace(/[^\w.-]/g,'_')+'-'+captured.replace(/[^0-9]/g,'').slice(0,14)+'.json','application/json');
+by('save').onclick=()=>download(by('yaml').value,'zigbee-'+by('mode').value+'.yaml','text/yaml');
+by('copy').onclick=async()=>{
+ const y=by('yaml');try{await navigator.clipboard.writeText(y.value);by('notice').textContent='YAML скопирован'}catch{y.focus();y.select();by('notice').textContent='Нажми Ctrl+C, чтобы скопировать'}
+};
+reset();
+})();
+</script></html>
