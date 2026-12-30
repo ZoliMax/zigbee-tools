@@ -14,6 +14,7 @@ STOCK[8:12] = b"KNLT"
 STOCK[0xEC000:0xEC010] = b"_TZE204_sxm7l9xa"
 STOCK = bytes(STOCK)
 TEST_IMG = b"new app!" + b"KNLT" + b"\x91" * (lab.IMAGE_SIZE - 12)
+TEST_LAB3 = b"S1 lab3!" + TEST_IMG[8:256] + b"\x93" * (lab.LAB3_SIZE - 256)
 
 
 class Nor:
@@ -47,11 +48,12 @@ class LabTest(unittest.TestCase):
         self.logs = []
         self.enterContext(patch.object(lab, "STOCK_SHA", lab.sha(STOCK[:lab.STOCK_END])))
         self.enterContext(patch.object(lab, "IMAGE_SHA", lab.sha(TEST_IMG)))
+        self.enterContext(patch.object(lab, "LAB3_SHA", lab.sha(TEST_LAB3)))
         self.enterContext(patch.object(lab, "connect", side_effect=AssertionError("COM запрещён")))
 
-    def simulate(self, mode, confirmation=None):
+    def simulate(self, mode, confirmation=None, image=TEST_IMG):
         with TemporaryDirectory() as temp, patch("builtins.input", return_value=confirmation) as ask:
-            lab.run(self.chip, mode, STOCK, TEST_IMG if mode != "restore" else None,
+            lab.run(self.chip, mode, STOCK, image if mode != "restore" else None,
                     Path(temp), self.logs.append)
             if confirmation is None:
                 ask.assert_not_called()
@@ -79,6 +81,31 @@ class LabTest(unittest.TestCase):
         self.simulate("restore", "RESTORE")
         self.assertEqual(self.chip.mem, STOCK[:lab.LIMIT] + tail)
         self.assertEqual(self.chip.writes[-1], 0)
+
+    def test_lab3_from_stock_only_then_restore(self):
+        self.simulate("install", "INSTALL", TEST_LAB3)
+        expected = TEST_LAB3.ljust(lab.LIMIT, b"\xff") + STOCK[lab.LIMIT:]
+        self.assertEqual(self.chip.mem, expected)
+        self.assertEqual(self.chip.writes[-1], 0)
+        self.chip.erases.clear()
+        self.chip.writes.clear()
+        with self.assertRaises(BadLink):
+            self.simulate("install", "INSTALL", TEST_IMG)
+        self.assertFalse(self.chip.erases or self.chip.writes)
+        self.simulate("restore", "RESTORE")
+        self.assertEqual(self.chip.mem, STOCK)
+
+    def test_lab3_requires_exact_size_digest_and_same_sector_limit(self):
+        for bad in (TEST_LAB3[:-1], TEST_LAB3[:-1] + b"\0", b"OTA" + TEST_LAB3):
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                lab.lab_region(bad)
+        with patch.object(lab, "LAB3_SIZE", len(TEST_LAB3) + 1), self.assertRaisesRegex(ValueError, "SHA-256"):
+            lab.lab_region(TEST_LAB3)
+        for size in (lab.LIMIT + 1, lab.LIMIT - lab.SECTOR):
+            image = bytes(size)
+            with patch.object(lab, "LAB3_SIZE", size), patch.object(lab, "LAB3_SHA", lab.sha(image)), \
+                    self.assertRaisesRegex(ValueError, "границы"):
+                lab.lab_region(image)
 
     def test_reject_foreign_board_changed_code_or_bad_image(self):
         for addr in [0xFF001, 0xFE010, 0xFC000, 0x32000, 0x70000, 0x1200]:
@@ -147,6 +174,17 @@ class LabTest(unittest.TestCase):
             ref.write_bytes(STOCK)
             img.write_bytes(TEST_IMG)
             self.assertEqual(lab.main(["plan", "--backup", str(ref), "--image", str(img)]), 0)
+
+    def test_plan_uses_content_not_filename_and_defaults_to_lab1(self):
+        with TemporaryDirectory() as temp:
+            ref, default, renamed = (Path(temp) / n for n in ("backup.bin", "old.bin", "named lab1.bin"))
+            ref.write_bytes(STOCK)
+            default.write_bytes(TEST_IMG)
+            renamed.write_bytes(TEST_LAB3)
+            for args, profile, image in (([], "lab1", TEST_IMG), (["--image", str(renamed)], "lab3", TEST_LAB3)):
+                with patch.object(lab, "IMAGE", default), redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(lab.main(["plan", "--backup", str(ref), *args]), 0)
+                    self.assertIn(f"{profile} {len(image)} байт. SHA-256 {lab.sha(image)}", out.getvalue())
 
     def fast(self, mode="install", yes=True, answer=None):
         with TemporaryDirectory() as temp, patch("builtins.input", return_value=answer) as ask, \

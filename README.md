@@ -8,7 +8,7 @@
 | Сохранить привязки и группы, получить YAML для Home Assistant | [Инструкция](backup/README.md) · открой локальный [z2m-bindings.html](backup/z2m-bindings.html) |
 | Проверить стенд с двумя USB-адаптерами и дважды прочитать 1 МиБ | [Чтение ZTU](ztu/README.md) · [схема стенда](ztu/ztu_wiring.png) |
 | Подготовить установку и проверить скрипты на виртуальном стенде | [Утилиты ZT3L](ztu/README.md#радары-с-zt3l) |
-| Установить ZY-M100-S_1 на ZT3L, затем обновить по OTA | [Установка](ztu/ZT3L-lab1.md) · [Прошивки lab1 и lab2](https://github.com/ZoliMax/zy-m100-s1-zt3l) |
+| Установить lab3 или lab1 на заводской ZY-M100-S_1 с ZT3L | [Установка](ztu/ZT3L-lab1.md) · [Прошивки и OTA](https://github.com/ZoliMax/zy-m100-s1-zt3l) |
 | Установить PS-HPS на ZT3L с контроллером STC | [Установка](ztu/PS-HPS.md) · [Прошивка PS-HPS v1.0.08](https://github.com/ZoliMax/ps-hps-zt3l) |
 
 ## На новом ПК с Windows

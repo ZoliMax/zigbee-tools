@@ -1,19 +1,19 @@
-"""Offline interrupted lab1 installs. No serial device is used."""
+"""Offline interrupted S_1 installs. No serial device is used."""
 import unittest
 from pathlib import Path
 from unittest.mock import patch, Mock
 from tempfile import TemporaryDirectory
 import serial
 import zt3l_resume as app
-from test_zt3l_lab1 import Nor, STOCK, TEST_IMG
+from test_zt3l_lab1 import Nor, STOCK, TEST_IMG, TEST_LAB3
 
 lab = app.lab
 addr = 0xD0AD
 
 
 class Partial(Nor):
-    def __init__(self, gap=128):
-        super().__init__(b"\xff"*gap + TEST_IMG[gap:0xe000] + STOCK[0xe000:])
+    def __init__(self, gap=128, image=TEST_IMG):
+        super().__init__(b"\xff"*gap + image[gap:0xe000] + STOCK[0xe000:])
         self.f = Mock()
         self.change = False
 
@@ -34,11 +34,22 @@ class ResumeTests(unittest.TestCase):
         self.enterContext(patch.object(app.gd, "expect"))
         self.logs = []
 
-    def simulate(self, mode="resume", yes=True, retries=0):
+    def simulate(self, mode="resume", yes=True, retries=0, image=TEST_IMG):
         with TemporaryDirectory() as td, patch("builtins.input", return_value=""):
-            app.run(self.chip, mode, addr, STOCK, TEST_IMG, Path(td), self.logs.append, yes=yes, retries=retries)
+            app.run(self.chip, mode, addr, STOCK, image, Path(td), self.logs.append, yes=yes, retries=retries)
             if self.chip.writes:
-                self.assertEqual((Path(td)/lab.FAST_FILE).read_bytes(), lab.lab_region(TEST_IMG))
+                self.assertEqual((Path(td)/lab.FAST_FILE).read_bytes(), lab.lab_region(image))
+
+    def test_lab3_resume_with_same_staged_image(self):
+        self.chip = Partial(32, TEST_LAB3)
+        # With the header held back, both images have the same first page.
+        with self.assertRaisesRegex(app.probe.BadLink, "Первый сектор"):
+            self.simulate("inspect", False, image=TEST_IMG)
+        self.assertFalse(self.chip.erases or self.chip.writes)
+        with patch.object(lab, "LAB3_SHA", lab.sha(TEST_LAB3)):
+            self.simulate(image=TEST_LAB3)
+        self.assertEqual(self.chip.erases, list(range(0xe000, app.LIMIT, app.S)))
+        self.assertEqual(self.chip.mem, TEST_LAB3.ljust(app.LIMIT, b"\xff") + STOCK[app.LIMIT:])
 
     def test_only_stock_tail_and_damaged_sector_rewritten(self):
         self.chip.mem[addr] ^= 1

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Проводная установка одной сборки ZT3L lab1. См. ZT3L-lab1.md.
+"""Проводная установка ZT3L S_1 lab1 или lab3 со стока. См. ZT3L-lab1.md.
 plan работает с файлами, check делает сброс и читает. Только install и
 restore меняют flash. Нужен исходный полный дамп именно этого модуля.
 Вариант install --fast --image FILE проверяет все 184 КиБ записи и выборки вне них.
@@ -18,6 +18,9 @@ from ztu_read import SplitPort, com, get_flasher, port
 IMAGE = Path(__file__).resolve().parents[2] / "zy-m100-s1-zt3l" / "ZY-M100-S_1_sxm7l9xa_ZT3L-lab1.bin"
 IMAGE_SIZE = 184996
 IMAGE_SHA = "07a81a46494512081535621738d7fa97ac817e2c0288df07eacb4920de9741ac"
+# lab3 v1.0.08 (0x10083001), raw BIN only.
+LAB3_SIZE = 185924
+LAB3_SHA = "2d7aa12421d64de27c6059c524bbe1dabc913aff273af309f47225d2d350ff13"
 # Только заводской код и выравнивание. Индивидуальные данные сюда не входят.
 STOCK_END = 0x48000
 STOCK_SHA = "f03d8b2b9bd9e569cefdfe0863df665bf755693310632baa648430de4d97316f"
@@ -55,9 +58,17 @@ def validate_backup(backup):
     require(len(set(backup[CAL:MAC])) > 1, "Пустая область калибровки.")
 
 
-def lab_region(image):
-    require(len(image) == IMAGE_SIZE and sha(image) == IMAGE_SHA, "Размер или SHA-256 lab1 не совпадает.")
+def image_profile(image):
+    # Match the complete pair, regardless of filename. No user-supplied digests.
+    accepted = {(IMAGE_SIZE, IMAGE_SHA): "lab1", (LAB3_SIZE, LAB3_SHA): "lab3"}
+    profile = accepted.get((len(image), sha(image)))
+    require(profile, "Размер или SHA-256 не совпадает с BIN lab1 или lab3 для S_1.")
     require((len(image) + SECTOR - 1) // SECTOR * SECTOR == LIMIT, "Ошибка границы записи.")
+    return profile
+
+
+def lab_region(image):
+    image_profile(image)
     return image.ljust(LIMIT, b"\xff")
 
 
@@ -255,7 +266,7 @@ def write_region(link, before, region, log, *, fast=False, verified_sector=None)
             expected = region[pos:pos+SECTOR]
             if not pos:
                 expected = BLANK[:step] + expected[step:]
-            same(expected, part, pos, "Сплошная проверка lab1")
+            same(expected, part, pos, "Сплошная проверка образа")
             observed.extend(part)
             if len(observed) % (4 * SECTOR) == 0 or len(observed) == LIMIT:
                 log(f"Проверено {len(observed)//1024}/{LIMIT//1024} КиБ.")
@@ -265,7 +276,7 @@ def write_region(link, before, region, log, *, fast=False, verified_sector=None)
     link.program(0, region[:step])
     if fast:
         observed[:SECTOR] = read_sector(link, 0)
-        same(region, observed, 0, "Проверка всей области lab1 с заголовком")
+        same(region, observed, 0, "Проверка всей области с заголовком")
         return bytes(observed)
     same(region[:PAGE], link.read_page(0), 0, "Проверка заголовка")
 
@@ -291,7 +302,7 @@ def run(link, mode, backup, image, folder, log, *, fast=False, yes=False):
             log("Программа уже совпадает с целевой. Записи не было.")
             return
     if mode == "install":
-        log("ВНИМАНИЕ. Установка экспериментальной lab1 ЗАМЕНИТ заводской загрузчик ZT3L.")
+        log(f"ВНИМАНИЕ. Установка {image_profile(image)} ЗАМЕНИТ заводской загрузчик ZT3L.")
     else:
         log("ВНИМАНИЕ. Возврат заводского кода ZT3L. Данные NV сохраняются как есть.")
     log("Диапазон записи 0x00000–0x2DFFF. Не отключай питание и не двигай контакты.")
@@ -330,7 +341,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("mode", choices=("plan", "check", "install", "restore"))
     parser.add_argument("--backup", required=True, type=Path, help="дамп заводского ZT3L с этой платы")
-    parser.add_argument("--image", type=Path, help="путь к проверенной lab1, по умолчанию в соседнем репозитории zy-m100-s1-zt3l")
+    parser.add_argument("--image", type=Path, help="BIN lab3 или lab1. По умолчанию lab1 из соседнего репозитория zy-m100-s1-zt3l")
     parser.add_argument("--fast", action="store_true", help="без проходов по 1 МиБ, проверка 184 КиБ целиком")
     parser.add_argument("--yes", action="store_true", help="подтвердить install без ввода INSTALL")
     parser.add_argument("--data", type=com, help="SWS, например COM4")
@@ -349,12 +360,13 @@ def main(argv=None):
     backup = args.backup.read_bytes()
     validate_backup(backup)
     image = None
+    profile = "lab1"  # Preserve the historical log path for restore.
     if args.mode != "restore":
         path = (args.image or IMAGE).resolve()
         image = path.read_bytes()
-        lab_region(image)
+        profile = image_profile(image)
         print(f"Файл образа {path}")
-        print(f"lab1 {len(image)} байт. SHA-256 {IMAGE_SHA}")
+        print(f"{profile} {len(image)} байт. SHA-256 {sha(image)}")
     print("Проверен файл исходного ZT3L. Диапазон 0x00000–0x2DFFF, до 46 секторов.")
     if args.fast:
         print("FAST. Два прохода по 1 МиБ пропускаются. Вне 184 КиБ проверяются выборки и MAC/CAL.")
@@ -362,10 +374,10 @@ def main(argv=None):
         print("PLAN OK. Проверены только файлы. COM-порты не открывались.")
         return 0
     import serial
-    folder = Path.cwd() / datetime.now().strftime("ZTU_lab1_%Y%m%d_%H%M%S_%f")
+    folder = Path.cwd() / datetime.now().strftime(f"ZTU_{profile}_%Y%m%d_%H%M%S_%f")
     folder.mkdir()
     print(f"Журнал и личные файлы в {folder}")
-    with (folder / "lab1.log").open("x", encoding="utf-8") as journal:
+    with (folder / (profile + ".log")).open("x", encoding="utf-8") as journal:
         def log(message):
             line = f"[{datetime.now():%H:%M:%S}] {message}"
             print(line, flush=True)
@@ -373,7 +385,7 @@ def main(argv=None):
 
         log(f"Режим {args.mode}. Только без 230 В и ST-Link. Процессор будет остановлен.")
         if image is not None:
-            log(f"Образ {path.name}. FAST={args.fast}, --yes={args.yes}.")
+            log(f"Образ {profile} {path.name}. SHA-256 {sha(image)}. FAST={args.fast}, --yes={args.yes}.")
         try:
             with connect(serial, args.data, args.reset, backup, log) as link:
                 run(link, args.mode, backup, image, folder, log, fast=args.fast, yes=args.yes)

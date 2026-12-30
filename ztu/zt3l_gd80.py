@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Wired ZT3L lab1 installer for GD25LD80C/E, S_1 only.
+"""Wired ZT3L lab1 / lab3 installer for GD25LD80C/E, S_1 only.
 
-Requires the existing lab1 fast package and zt3l_diag.py. Only the tested
-lab1 image and stock code family are accepted. SR1 block protection is
+Requires zt3l_lab1.py and zt3l_diag.py. Only pinned S_1 images
+and the known stock code family are accepted. SR1 block protection is
 nonvolatile. install uses BP=0 for Zigbee NV, restore returns stock BP=111
 after verification. No generic status writer, hardware override or chip erase.
 """
@@ -143,7 +143,9 @@ def run(link, mode, backup, image, folder, log, *, fast=False, yes=False, allow_
     need_code = fast or before[:lab.LIMIT] != region
     log(f"Исходный SR1={initial:02X}. После {mode} BP=0x{target:02X}. Изменение энергонезависимое.")
     if mode == "install":
-        log("lab1 заменит загрузчик Tuya. Вся flash останется без защиты BP после отключения питания.")
+        profile = lab.image_profile(image) if hasattr(lab, "image_profile") else "lab1"
+        log(f"Образ {profile}. SHA-256 {lab.sha(image)}.")
+        log("Установка заменит загрузчик Tuya. Вся flash останется без защиты BP после отключения питания.")
     else:
         log("Возвращаю заводской код и BP=111. Текущие данные NV остаются на месте.")
     if not yes and input(f"Введи {mode.upper()} для подтверждения или Enter для отмены. ").strip() != mode.upper():
@@ -179,7 +181,7 @@ def run(link, mode, backup, image, folder, log, *, fast=False, yes=False, allow_
         lab.require(identify(link, backup, log) == target, "Итоговый SR1 не совпал.")
     except (Exception, KeyboardInterrupt):
         log("Операция не подтверждена. BP мог измениться. Не подключай к 230 В и не повторяй запись.")
-        log("Сохрани журнал. Для частично записанной lab1 используй только zt3l_resume.py inspect.")
+        log("Сохрани журнал. Для прерванной установки используй zt3l_resume.py inspect с тем же BIN.")
         raise
     scope = "184 КиБ, выборки и MAC/CAL" if fast else "1 МиБ"
     log(f"{mode.upper()} OK. GD80. Проверены {scope}. SR1={target:02X}.")
@@ -217,7 +219,7 @@ def main(argv=None):
     if args.image:
         image = args.image.read_bytes()
         lab.lab_region(image)
-        print(f"lab1 {args.image.resolve()}  SHA-256 {lab.sha(image)}")
+        print(f"BIN {args.image.resolve()}  SHA-256 {lab.sha(image)}")
     import serial
     folder = Path.cwd() / datetime.now().strftime("ZTU_gd80_%Y%m%d_%H%M%S_%f")
     folder.mkdir()

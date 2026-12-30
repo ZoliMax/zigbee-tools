@@ -13,7 +13,7 @@ import serial
 import zt3l_diag as diag
 import ztu_probe as probe
 from test_zt3l_diag import ReadOnlyUART
-from test_zt3l_lab1 import STOCK, TEST_IMG
+from test_zt3l_lab1 import STOCK, TEST_IMG, TEST_LAB3
 
 lab = diag.lab
 
@@ -126,12 +126,26 @@ class GD80Tests(unittest.TestCase):
         self.reset = GD80UART(baudrate=115200)
         self.serial = SimpleNamespace(Serial=lambda **kw: self.reset if kw["baudrate"] == 115200 else self.uart)
 
-    def install(self, **opts):
+    def install(self, image=TEST_IMG, **opts):
         import zt3l_gd80
         with TemporaryDirectory() as folder, lab.connect(self.serial, "DATA", "RESET", STOCK,
                                                          self.logs.append) as link:
-            zt3l_gd80.run(link, "install", STOCK, TEST_IMG, Path(folder), self.logs.append,
+            zt3l_gd80.run(link, "install", STOCK, image, Path(folder), self.logs.append,
                            fast=True, yes=True, allow_bp=True, **opts)
+
+    def test_lab3_install_and_bad_hash_before_bp_change(self):
+        with patch.object(lab, "LAB3_SHA", lab.sha(TEST_LAB3)):
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                self.install(TEST_LAB3[:-1] + b"\0")
+            self.assertFalse(any(c[0] in (1, 2, 4, 6, 32) for c in self.uart.commands))
+            self.install(TEST_LAB3, retries=0)
+        uart = self.uart
+        self.assertEqual(uart.memory, TEST_LAB3.ljust(lab.LIMIT, b"\xff") + STOCK[lab.LIMIT:])
+        self.assertEqual(uart.sr1, 0)
+        self.assertEqual([tx for tx in uart.commands if tx[0] == 1], [b"\x01\0"])
+        writes = [tx for tx in uart.commands if tx[0] in (0x20, 2)]
+        self.assertEqual(writes[-1], b"\x02\0\0\0" + TEST_LAB3[:32])
+        self.assertTrue(any("lab3" in s and lab.sha(TEST_LAB3) in s for s in self.logs))
 
     def test_driver_retries_only_two_sectors_after_three_wrong_bits(self):
         uart = self.uart

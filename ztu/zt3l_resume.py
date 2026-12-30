@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""ZT3L S_1 lab1 / GD25LD80. Диагностика и продолжение прерванной записи.
-inspect не пишет во flash. resume только для частично записанной lab1 при SR1=00.
+"""ZT3L S_1 lab1 или lab3 / GD25LD80. Диагностика и продолжение прерванной записи.
+inspect не пишет во flash. Для resume нужны тот же BIN и SR1=00.
 Плата должна быть отключена от 230 В и ST-Link, CPU будет остановлен.
 """
 import argparse
@@ -63,7 +63,7 @@ def header_gap(page, region):
     for n in (128, 96, 64, 32):
         if page == b"\xff"*n + region[n:P]:
             return n
-    raise probe.BadLink("STOP. Первая страница не соответствует незавершённой lab1. Запись запрещена.")
+    raise probe.BadLink("STOP. Первая страница не соответствует незавершённой записи этого BIN. Запись запрещена.")
 
 
 def identity(link, backup, log):
@@ -86,7 +86,7 @@ def inspect(link, addr, backup, region, log):
         page = read_range(link, base, P, count)
         values.append(page)
         log(f"READ{len(values)} 0x{addr:06X}={page[addr-base]:02X} "
-            f"LAB1={region[addr]:02X} STOCK={backup[addr]:02X} блок={count}")
+            f"BIN={region[addr]:02X} STOCK={backup[addr]:02X} блок={count}")
     for page in values[1:]:
         lab.same(values[0], page, base, "UNSTABLE. Разные чтения страницы")
     sector = stable_sector(link, start, lab.read_sector(link, start))
@@ -94,6 +94,10 @@ def inspect(link, addr, backup, region, log):
     delta = explain(log, start, region[start:start+S], sector)
     log(f"SECTOR {1+start//S} STABLE 2/2  diff={delta}/4096  FF={sector.count(255)}/4096")
     gap = header_gap(first, region)
+    # Version bytes are in the deferred header. The rest of page 0 can be
+    # identical across releases, so verify all of immutable sector 0 here.
+    lab.same(lab.BLANK[:gap] + region[gap:S], lab.read_sector(link, 0), 0,
+             "Первый сектор не совпадает с выбранным BIN")
     log(f"STAGED. В начале оставлено {gap} байт FF. Загрузочная метка не записана.")
     lab.require(sr == 0, "Для продолжения нужен SR1=00. Ничего не меняю.")
     return gap, sector

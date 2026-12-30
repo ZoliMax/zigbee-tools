@@ -6,7 +6,7 @@
 
 | Модель | Документация |
 |---|---|
-| ZY-M100-S_1, `_TZE204_sxm7l9xa` | [Подготовка, диагностика и установка lab1](ZT3L-lab1.md) · [GD25LD80](ZT3L-GD80.md) · [Прерванная запись GD80](ZT3L-resume.md) |
+| ZY-M100-S_1, `_TZE204_sxm7l9xa` | [Подготовка и установка lab3 или lab1 со стока](ZT3L-lab1.md) · [GD25LD80](ZT3L-GD80.md) · [Прерванная запись GD80](ZT3L-resume.md) |
 | PS-HPS | [Подготовка и установка](PS-HPS.md) |
 
 Скачай [ZY-M100-S_1](https://github.com/ZoliMax/zy-m100-s1-zt3l) или [PS-HPS](https://github.com/ZoliMax/ps-hps-zt3l) рядом с `zigbee-tools` по [инструкции](../README.md#радары-zt3l).
