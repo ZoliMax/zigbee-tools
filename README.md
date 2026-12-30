@@ -1,12 +1,15 @@
 # Zigbee Tools
 
-Три инструмента для обслуживания Zigbee2MQTT и резервного копирования Tuya ZTU. Можно использовать каждый отдельно.
+Инструменты для обслуживания Zigbee2MQTT, резервного копирования Tuya ZTU и работы с двумя радарами на ZT3L. Можно использовать каждый отдельно.
 
 | Задача | С чего начать |
 | --- | --- |
 | Узнать, кто управляет реле, и проверить старую привязку на кнопке | [Bind Console 1.1.0](bind-console/README.md) · команда `incoming` |
 | Сохранить привязки и группы, получить YAML для Home Assistant | [Инструкция](backup/README.md) · открой локальный [z2m-bindings.html](backup/z2m-bindings.html) |
 | Проверить стенд с двумя USB-адаптерами и дважды прочитать 1 МиБ | [Чтение ZTU](ztu/README.md) · [схема стенда](ztu/ztu_wiring.png) |
+| Подготовить установку и проверить скрипты на виртуальном стенде | [Утилиты ZT3L](ztu/README.md#радары-с-zt3l) |
+| Установить ZY-M100-S_1 на ZT3L, затем обновить по OTA | [Установка](ztu/ZT3L-lab1.md) · [Прошивки lab1 и lab2](https://github.com/ZoliMax/zy-m100-s1-zt3l) |
+| Установить PS-HPS на ZT3L с контроллером STC | [Установка](ztu/PS-HPS.md) · [Прошивка PS-HPS v1.0.08](https://github.com/ZoliMax/ps-hps-zt3l) |
 
 ## На новом ПК с Windows
 
@@ -30,6 +33,19 @@ python -m pip install -r requirements.txt
 
 Если изменился `bind-console.mjs`, обнови его и в каждом используемом экземпляре Z2M. Изменения клиента и HTML доступны сразу на обновлённом ПК.
 
+## Радары ZT3L
+
+Первая версия утилит позволяла проверить связь и получить две совпадающие копии flash. Теперь доступны диагностика памяти, проводная установка с проверкой записи, продолжение прерванной записи и ограниченный возврат заводского кода. Условия зависят от модели. Начни с [выбора инструкции](ztu/README.md#радары-с-zt3l). До подключения USB полностью отключи датчик от сети 230 В.
+
+Прошивки, конвертеры Zigbee2MQTT и `build.py` лежат в отдельных репозиториях. Примеры рассчитаны на соседние каталоги. Из корня `zigbee-tools` выполни только команду для нужной модели или обе.
+
+```bat
+git clone https://github.com/ZoliMax/zy-m100-s1-zt3l.git ../zy-m100-s1-zt3l
+git clone https://github.com/ZoliMax/ps-hps-zt3l.git ../ps-hps-zt3l
+```
+
+Без Git скачай [архив ZY-M100-S_1](https://github.com/ZoliMax/zy-m100-s1-zt3l/archive/refs/heads/main.zip) или [архив PS-HPS](https://github.com/ZoliMax/ps-hps-zt3l/archive/refs/heads/main.zip). Распакуй рядом с `zigbee-tools` и убери суффикс `-main` из имени каталога. В корне каждой папки должен быть файл `README.md` с командами сборки. Если образ лежит в другом месте, укажи его путь в `--image`.
+
 ## Перед заменой реле
 
 1. Сохрани снимок привязок и групп для этой сети. Запиши IEEE старого реле в личные заметки.
@@ -45,4 +61,4 @@ python -m pip install -r requirements.txt
 
 ## Лицензия
 
-Код и документация проекта доступны по [MIT](LICENSE). Включённый без изменений файл `ztu/TLSR825xComFlasher.py` из проекта pvvx распространяется по [Unlicense](ztu/LICENSE.pvvx).
+Для инструментов и документации действует [MIT](LICENSE). Включённый без изменений файл `ztu/TLSR825xComFlasher.py` из проекта pvvx распространяется по [Unlicense](ztu/LICENSE.pvvx). Лицензии на прошивки, патчи и конвертеры см. в репозиториях [ZY-M100-S_1](https://github.com/ZoliMax/zy-m100-s1-zt3l) и [PS-HPS](https://github.com/ZoliMax/ps-hps-zt3l).

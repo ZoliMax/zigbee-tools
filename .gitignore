@@ -26,6 +26,7 @@
 *.zip
 *.bundle
 ZTU_*/
+HPS_*/
 backups/
 local/
 data/
